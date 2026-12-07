@@ -1,9 +1,11 @@
 #include <vector>
 #include <string>
-
+#include <algorithm>
+#include <limits>
+#include <utility>
 
 // be sure to change FIRSTNAME and LASTNAME with your own first and last name
-#include "Firstname_Lastname_project5.h"
+#include "Daniel_Luna_project5.h"
 
 using namespace std;
 
@@ -94,7 +96,65 @@ using namespace std;
  */
 
 // Do not modify this function signature
+void lightDP(int node, int parent, const vector<vector<int>>& adj,
+             const vector<int>& costs, vector<vector<long long>>& dp,
+             vector<int>& bestChild) {
+    long long withLight = costs[node];
+    long long withoutLight = 0;
+    long long extra = INF;
+
+    for(int child : adj[node]) {
+        if(child == parent) continue;
+        lightDP(child, node, adj, costs, dp, bestChild);
+
+        withLight += dp[child][1];
+        withoutLight += dp[child][0];
+        long long difference = dp[child][2] - dp[child][0];
+        if(difference < extra) {
+            extra = difference;
+            bestChild[node] = child;
+        }
+    }
+
+    dp[node][2] = withLight;
+    dp[node][1] = min(withLight, withoutLight);
+    dp[node][0] = withLight;
+    if(bestChild[node] != -1) {
+        dp[node][0] = min(withLight, withoutLight + extra);
+    }
+}
+
+// Recover the nodes selected by the DP table.
+void getLights(int node, int parent, int state, const vector<vector<int>>& adj,
+               const vector<vector<long long>>& dp, const vector<int>& bestChild,
+               vector<int>& result) {
+    bool light = (state == 2 || dp[node][state] == dp[node][2]);
+    if(light) result.push_back(node);
+
+    for(int child : adj[node]) {
+        if(child == parent) continue;
+        int nextState = 0;
+        if(light) nextState = 1;
+        else if(state == 0 && child == bestChild[node]) nextState = 2;
+        getLights(child, node, nextState, adj, dp, bestChild, result);
+    }
+}
+
 pair<int, vector<int>> light_post_problem(int n, const vector<Edge>& edges, const vector<int>& costs) {
+    if(n == 0) return {0, {}};
+    vector<vector<int>> adj(n);
+    for(const Edge& e : edges) {
+        adj[e.u].push_back(e.v);
+        adj[e.v].push_back(e.u);
+    }
+
+    vector<vector<long long>> dp(n, vector<long long>(3, 0));
+    vector<int> bestChild(n, -1);
+    vector<int> result;
+
+    lightDP(0, -1, adj, costs, dp, bestChild);
+    getLights(0, -1, 0,adj, dp, bestChild, result);
+    return {static_cast<int>(dp[0][0]), result};
 }
 
 /* Problem 2: Smallest Subset Sum (Dynamic Programming)
@@ -192,6 +252,38 @@ pair<int, vector<int>> light_post_problem(int n, const vector<Edge>& edges, cons
 
 // Do not modify this function signature
 vector<pair<unsigned int,string>> smallest_subset_sum(unsigned int n, unsigned int t, const vector<pair<unsigned int, string>>& values) {
+    int impossible = n + 1;
+    vector<vector<int>> dp(n + 1, vector<int>(t + 1, impossible));
+
+    for(unsigned int i = 0; i <= n; i++) {
+        dp[i][0] = 0;
+    }
+
+    for(int i = (int)n - 1; i >= 0; i--) {
+        unsigned int value = values[i].first;
+        for(unsigned int j = 0; j <= t; j++) {
+            dp[i][j] = dp[i + 1][j];
+            if(value <= j) {
+                dp[i][j] = min(dp[i][j], 1 + dp[i + 1][j - value]);
+            }
+        }
+    }
+    vector<pair<unsigned int,string>> result;
+    if(dp[0][t] == impossible) {
+        return result;
+    }
+    unsigned int remaining = t;
+    for(unsigned int i = 0; i < n && remaining > 0; i++) {
+        unsigned int value = values[i].first;
+        if(value <= remaining) {
+            if(dp[i][remaining] == 1 + dp[i + 1][remaining - value]) {
+                result.push_back(values[i]);
+                remaining -= value;
+            }
+        }
+    }
+
+    return result;
 }
 
 /* Tree Optimization (Trees + Dynamic Programming)
@@ -257,8 +349,35 @@ vector<pair<unsigned int,string>> smallest_subset_sum(unsigned int n, unsigned i
  *  between myself and my two substrees".
  *
  */
+
+vector<double> upgradeDP(TreeNode* node, const vector<double>& node_upgrade, unsigned int budget) {
+    if(node == nullptr) {
+        return vector<double>(budget + 1, 0.0);
+    }
+    vector<double> left = upgradeDP(node->left_child, node_upgrade, budget);
+    vector<double> right = upgradeDP(node->right_child, node_upgrade, budget);
+    vector<double> dp(budget + 1, numeric_limits<double>::max());
+    for(unsigned int k = 0; k <= budget; k++) {
+        for(unsigned int i = 0; i <= k; i++) {
+            double delay = max(left[i], right[k - i]) + node->delay;
+            dp[k] = min(dp[k], delay);
+        }
+        if(k > 0) {
+            for(unsigned int i = 0; i < k; i++) {
+                double delay = max(left[i], right[k - 1 - i]) + node_upgrade[node->id];
+                dp[k] = min(dp[k], delay);
+            }
+        }
+    }
+    return dp;
+}
+
 double tree_optimization(int n, TreeNode* root, vector<double>& node_upgrade, unsigned int upgrade_budget) {
-    // Your code here!
+    if(root == nullptr || n == 0) {
+            return 0.0;
+    }
+    vector<double> dp = upgradeDP(root, node_upgrade, upgrade_budget);
+    return dp[upgrade_budget];
 }
 
 int main() {
